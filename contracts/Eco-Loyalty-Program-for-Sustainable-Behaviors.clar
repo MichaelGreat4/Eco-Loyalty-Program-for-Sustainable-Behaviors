@@ -1,0 +1,352 @@
+(define-constant contract-owner tx-sender)
+(define-constant err-owner-only (err u100))
+(define-constant err-not-found (err u101))
+(define-constant err-already-exists (err u102))
+(define-constant err-insufficient-balance (err u103))
+(define-constant err-invalid-amount (err u104))
+(define-constant err-unauthorized (err u105))
+(define-constant err-invalid-proof (err u106))
+
+(define-fungible-token eco-tokens)
+
+(define-data-var total-users uint u0)
+(define-data-var next-action-id uint u1)
+(define-data-var next-challenge-id uint u1)
+
+(define-map users
+  principal
+  {
+    username: (string-ascii 50),
+    level: uint,
+    total-tokens: uint,
+    actions-completed: uint,
+    joined-at: uint,
+    is-active: bool
+  }
+)
+
+(define-map user-levels
+  uint
+  {
+    name: (string-ascii 20),
+    min-tokens: uint,
+    max-tokens: uint
+  }
+)
+
+(define-map green-actions
+  uint
+  {
+    user: principal,
+    action-type: (string-ascii 30),
+    proof-hash: (string-ascii 64),
+    metadata: (string-ascii 200),
+    reward-amount: uint,
+    timestamp: uint,
+    verified: bool
+  }
+)
+
+(define-map business-partners
+  principal
+  {
+    name: (string-ascii 50),
+    redemption-rate: uint,
+    is-active: bool,
+    total-redeemed: uint
+  }
+)
+
+(define-map community-challenges
+  uint
+  {
+    title: (string-ascii 100),
+    description: (string-ascii 300),
+    reward-pool: uint,
+    start-time: uint,
+    end-time: uint,
+    participants: uint,
+    is-active: bool
+  }
+)
+
+(define-map challenge-participants
+  {challenge-id: uint, user: principal}
+  {
+    actions-completed: uint,
+    tokens-earned: uint,
+    joined-at: uint
+  }
+)
+
+(define-map action-rewards
+  (string-ascii 30)
+  uint
+)
+
+(define-private (get-level-for-tokens (tokens uint))
+  (if (<= tokens u100)
+    u1
+    (if (<= tokens u500)
+      u2
+      (if (<= tokens u1000)
+        u3
+        (if (<= tokens u2500)
+          u4
+          u5
+        )
+      )
+    )
+  )
+)
+
+(define-private (calculate-reward (action-type (string-ascii 30)))
+  (default-to u10
+    (map-get? action-rewards action-type)
+  )
+)
+
+(define-public (initialize-contract)
+  (begin
+    (asserts! (is-eq tx-sender contract-owner) err-owner-only)
+    (map-set user-levels u1 {name: "Green Beginner", min-tokens: u0, max-tokens: u100})
+    (map-set user-levels u2 {name: "Eco Enthusiast", min-tokens: u101, max-tokens: u500})
+    (map-set user-levels u3 {name: "Green Guardian", min-tokens: u501, max-tokens: u1000})
+    (map-set user-levels u4 {name: "Eco Champion", min-tokens: u1001, max-tokens: u2500})
+    (map-set user-levels u5 {name: "Eco Master", min-tokens: u2501, max-tokens: u999999})
+    (map-set action-rewards "biking" u25)
+    (map-set action-rewards "tree-planting" u50)
+    (map-set action-rewards "recycling" u15)
+    (map-set action-rewards "refillable-container" u20)
+    (map-set action-rewards "solar-energy" u40)
+    (map-set action-rewards "water-conservation" u30)
+    (map-set action-rewards "composting" u35)
+    (ok true)
+  )
+)
+
+(define-public (register-user (username (string-ascii 50)))
+  (let
+    (
+      (existing-user (map-get? users tx-sender))
+    )
+    (asserts! (is-none existing-user) err-already-exists)
+    (map-set users tx-sender
+      {
+        username: username,
+        level: u1,
+        total-tokens: u0,
+        actions-completed: u0,
+        joined-at: stacks-block-height,
+        is-active: true
+      }
+    )
+    (var-set total-users (+ (var-get total-users) u1))
+    (ok true)
+  )
+)
+
+(define-public (submit-green-action 
+  (action-type (string-ascii 30)) 
+  (proof-hash (string-ascii 64)) 
+  (metadata (string-ascii 200))
+)
+  (let
+    (
+      (user-data (unwrap! (map-get? users tx-sender) err-not-found))
+      (reward-amount (calculate-reward action-type))
+      (action-id (var-get next-action-id))
+    )
+    (asserts! (get is-active user-data) err-unauthorized)
+    (asserts! (> (len proof-hash) u0) err-invalid-proof)
+    
+    (map-set green-actions action-id
+      {
+        user: tx-sender,
+        action-type: action-type,
+        proof-hash: proof-hash,
+        metadata: metadata,
+        reward-amount: reward-amount,
+        timestamp: stacks-block-height,
+        verified: false
+      }
+    )
+    
+    (var-set next-action-id (+ action-id u1))
+    (try! (ft-mint? eco-tokens reward-amount tx-sender))
+    
+    (let
+      (
+        (new-total-tokens (+ (get total-tokens user-data) reward-amount))
+        (new-level (get-level-for-tokens new-total-tokens))
+      )
+      (map-set users tx-sender
+        (merge user-data
+          {
+            total-tokens: new-total-tokens,
+            actions-completed: (+ (get actions-completed user-data) u1),
+            level: new-level
+          }
+        )
+      )
+    )
+    
+    (ok action-id)
+  )
+)
+
+(define-public (verify-action (action-id uint))
+  (let
+    (
+      (action-data (unwrap! (map-get? green-actions action-id) err-not-found))
+    )
+    (asserts! (is-eq tx-sender contract-owner) err-owner-only)
+    (map-set green-actions action-id
+      (merge action-data {verified: true})
+    )
+    (ok true)
+  )
+)
+
+(define-public (register-business-partner 
+  (partner principal) 
+  (name (string-ascii 50)) 
+  (redemption-rate uint))
+  (begin
+    (asserts! (is-eq tx-sender contract-owner) err-owner-only)
+    (map-set business-partners partner
+      {
+        name: name,
+        redemption-rate: redemption-rate,
+        is-active: true,
+        total-redeemed: u0
+      }
+    )
+    (ok true)
+  )
+)
+
+(define-public (redeem-tokens (amount uint) (partner principal))
+  (let
+    (
+      (user-data (unwrap! (map-get? users tx-sender) err-not-found))
+      (partner-data (unwrap! (map-get? business-partners partner) err-not-found))
+      (user-balance (ft-get-balance eco-tokens tx-sender))
+    )
+    (asserts! (get is-active user-data) err-unauthorized)
+    (asserts! (get is-active partner-data) err-unauthorized)
+    (asserts! (>= user-balance amount) err-insufficient-balance)
+    (asserts! (> amount u0) err-invalid-amount)
+    
+    (try! (ft-burn? eco-tokens amount tx-sender))
+    
+    (map-set business-partners partner
+      (merge partner-data
+        {total-redeemed: (+ (get total-redeemed partner-data) amount)}
+      )
+    )
+    
+    (ok true)
+  )
+)
+
+(define-public (create-community-challenge 
+  (title (string-ascii 100)) 
+  (description (string-ascii 300)) 
+  (reward-pool uint) 
+  (duration uint))
+  (let
+    (
+      (challenge-id (var-get next-challenge-id))
+      (start-time stacks-block-height)
+      (end-time (+ stacks-block-height duration))
+    )
+    (asserts! (is-eq tx-sender contract-owner) err-owner-only)
+    (asserts! (> reward-pool u0) err-invalid-amount)
+    
+    (map-set community-challenges challenge-id
+      {
+        title: title,
+        description: description,
+        reward-pool: reward-pool,
+        start-time: start-time,
+        end-time: end-time,
+        participants: u0,
+        is-active: true
+      }
+    )
+    
+    (var-set next-challenge-id (+ challenge-id u1))
+    (ok challenge-id)
+  )
+)
+
+(define-public (join-challenge (challenge-id uint))
+  (let
+    (
+      (user-data (unwrap! (map-get? users tx-sender) err-not-found))
+      (challenge-data (unwrap! (map-get? community-challenges challenge-id) err-not-found))
+      (participant-key {challenge-id: challenge-id, user: tx-sender})
+    )
+    (asserts! (get is-active user-data) err-unauthorized)
+    (asserts! (get is-active challenge-data) err-unauthorized)
+    (asserts! (<= stacks-block-height (get end-time challenge-data)) err-unauthorized)
+    (asserts! (is-none (map-get? challenge-participants participant-key)) err-already-exists)
+    
+    (map-set challenge-participants participant-key
+      {
+        actions-completed: u0,
+        tokens-earned: u0,
+        joined-at: stacks-block-height
+      }
+    )
+    
+    (map-set community-challenges challenge-id
+      (merge challenge-data
+        {participants: (+ (get participants challenge-data) u1)}
+      )
+    )
+    
+    (ok true)
+  )
+)
+
+(define-read-only (get-user-profile (user principal))
+  (map-get? users user)
+)
+
+(define-read-only (get-user-level (level uint))
+  (map-get? user-levels level)
+)
+
+(define-read-only (get-action-details (action-id uint))
+  (map-get? green-actions action-id)
+)
+
+(define-read-only (get-user-token-balance (user principal))
+  (ft-get-balance eco-tokens user)
+)
+
+(define-read-only (get-total-supply)
+  (ft-get-supply eco-tokens)
+)
+
+(define-read-only (get-business-partner (partner principal))
+  (map-get? business-partners partner)
+)
+
+(define-read-only (get-challenge-details (challenge-id uint))
+  (map-get? community-challenges challenge-id)
+)
+
+(define-read-only (get-user-challenge-progress (challenge-id uint) (user principal))
+  (map-get? challenge-participants {challenge-id: challenge-id, user: user})
+)
+
+(define-read-only (get-total-users)
+  (var-get total-users)
+)
+
+(define-read-only (get-action-reward (action-type (string-ascii 30)))
+  (map-get? action-rewards action-type)
+)
