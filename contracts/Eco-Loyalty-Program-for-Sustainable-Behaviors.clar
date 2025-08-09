@@ -12,6 +12,8 @@
 (define-data-var total-users uint u0)
 (define-data-var next-action-id uint u1)
 (define-data-var next-challenge-id uint u1)
+(define-data-var global-carbon-saved uint u0)
+(define-data-var next-milestone-id uint u1)
 
 (define-map users
   principal
@@ -21,7 +23,8 @@
     total-tokens: uint,
     actions-completed: uint,
     joined-at: uint,
-    is-active: bool
+    is-active: bool,
+    carbon-saved: uint
   }
 )
 
@@ -84,6 +87,21 @@
   uint
 )
 
+(define-map carbon-impact
+  (string-ascii 30)
+  uint
+)
+
+(define-map carbon-milestones
+  uint
+  {
+    user: principal,
+    milestone-type: (string-ascii 30),
+    carbon-amount: uint,
+    achieved-at: uint
+  }
+)
+
 (define-private (get-level-for-tokens (tokens uint))
   (if (<= tokens u100)
     u1
@@ -106,6 +124,63 @@
   )
 )
 
+(define-private (calculate-carbon-savings (action-type (string-ascii 30)))
+  (default-to u0
+    (map-get? carbon-impact action-type)
+  )
+)
+
+(define-private (check-carbon-milestones (user principal) (new-carbon-total uint))
+  (let
+    (
+      (milestone-id (var-get next-milestone-id))
+    )
+    (if (and (>= new-carbon-total u100) (< (- new-carbon-total (calculate-carbon-savings "biking")) u100))
+      (begin
+        (map-set carbon-milestones milestone-id
+          {
+            user: user,
+            milestone-type: "carbon-hero",
+            carbon-amount: u100,
+            achieved-at: stacks-block-height
+          }
+        )
+        (var-set next-milestone-id (+ milestone-id u1))
+        true
+      )
+      (if (and (>= new-carbon-total u500) (< (- new-carbon-total (calculate-carbon-savings "biking")) u500))
+        (begin
+          (map-set carbon-milestones milestone-id
+            {
+              user: user,
+              milestone-type: "eco-warrior",
+              carbon-amount: u500,
+              achieved-at: stacks-block-height
+            }
+          )
+          (var-set next-milestone-id (+ milestone-id u1))
+          true
+        )
+        (if (and (>= new-carbon-total u1000) (< (- new-carbon-total (calculate-carbon-savings "biking")) u1000))
+          (begin
+            (map-set carbon-milestones milestone-id
+              {
+                user: user,
+                milestone-type: "planet-guardian",
+                carbon-amount: u1000,
+                achieved-at: stacks-block-height
+              }
+            )
+            (var-set next-milestone-id (+ milestone-id u1))
+            true
+          )
+          false
+        )
+      )
+    )
+  )
+)
+
 (define-public (initialize-contract)
   (begin
     (asserts! (is-eq tx-sender contract-owner) err-owner-only)
@@ -121,6 +196,13 @@
     (map-set action-rewards "solar-energy" u40)
     (map-set action-rewards "water-conservation" u30)
     (map-set action-rewards "composting" u35)
+    (map-set carbon-impact "biking" u12)
+    (map-set carbon-impact "tree-planting" u22)
+    (map-set carbon-impact "recycling" u7)
+    (map-set carbon-impact "refillable-container" u3)
+    (map-set carbon-impact "solar-energy" u18)
+    (map-set carbon-impact "water-conservation" u9)
+    (map-set carbon-impact "composting" u14)
     (ok true)
   )
 )
@@ -138,7 +220,8 @@
         total-tokens: u0,
         actions-completed: u0,
         joined-at: stacks-block-height,
-        is-active: true
+        is-active: true,
+        carbon-saved: u0
       }
     )
     (var-set total-users (+ (var-get total-users) u1))
@@ -179,16 +262,21 @@
       (
         (new-total-tokens (+ (get total-tokens user-data) reward-amount))
         (new-level (get-level-for-tokens new-total-tokens))
+        (carbon-savings (calculate-carbon-savings action-type))
+        (new-carbon-total (+ (get carbon-saved user-data) carbon-savings))
       )
       (map-set users tx-sender
         (merge user-data
           {
             total-tokens: new-total-tokens,
             actions-completed: (+ (get actions-completed user-data) u1),
-            level: new-level
+            level: new-level,
+            carbon-saved: new-carbon-total
           }
         )
       )
+      (var-set global-carbon-saved (+ (var-get global-carbon-saved) carbon-savings))
+      (check-carbon-milestones tx-sender new-carbon-total)
     )
     
     (ok action-id)
@@ -349,4 +437,27 @@
 
 (define-read-only (get-action-reward (action-type (string-ascii 30)))
   (map-get? action-rewards action-type)
+)
+
+(define-read-only (get-carbon-impact (action-type (string-ascii 30)))
+  (map-get? carbon-impact action-type)
+)
+
+(define-read-only (get-user-carbon-savings (user principal))
+  (match (map-get? users user)
+    user-data (some (get carbon-saved user-data))
+    none
+  )
+)
+
+(define-read-only (get-global-carbon-saved)
+  (var-get global-carbon-saved)
+)
+
+(define-read-only (get-carbon-milestone (milestone-id uint))
+  (map-get? carbon-milestones milestone-id)
+)
+
+(define-read-only (get-top-carbon-savers (limit uint))
+  (ok (var-get global-carbon-saved))
 )

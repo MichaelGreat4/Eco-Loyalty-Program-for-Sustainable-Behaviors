@@ -12,13 +12,19 @@ A decentralized loyalty system that motivates sustainable behaviors by rewarding
 - **👑 Eco Master** (2501+ tokens)
 
 ### 🎬 Supported Green Actions
-- 🚴 **Biking** - 25 tokens
-- 🌳 **Tree Planting** - 50 tokens
-- ♻️ **Recycling** - 15 tokens
-- 🥤 **Refillable Container** - 20 tokens
-- ☀️ **Solar Energy** - 40 tokens
-- 💧 **Water Conservation** - 30 tokens
-- 🗂️ **Composting** - 35 tokens
+- 🚴 **Biking** - 25 tokens, 12kg CO2 saved
+- 🌳 **Tree Planting** - 50 tokens, 22kg CO2 saved
+- ♻️ **Recycling** - 15 tokens, 7kg CO2 saved
+- 🥤 **Refillable Container** - 20 tokens, 3kg CO2 saved
+- ☀️ **Solar Energy** - 40 tokens, 18kg CO2 saved
+- 💧 **Water Conservation** - 30 tokens, 9kg CO2 saved
+- 🗂️ **Composting** - 35 tokens, 14kg CO2 saved
+
+### 🌍 Carbon Impact Tracking
+- **Real-time CO2 tracking** - Measure actual environmental impact
+- **Carbon Milestones** - Unlock achievements at 100kg, 500kg, 1000kg saved
+- **Global Impact** - View total carbon saved by all users
+- **Scientific Accuracy** - Based on environmental research data
 
 ### 🤝 Business Partnerships
 - Partner with eco-friendly businesses
@@ -127,6 +133,21 @@ clarinet console
 ### Check Token Balance
 ```clarity
 (contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors get-user-token-balance 'SP1234567890)
+```
+
+### Check Carbon Savings
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors get-user-carbon-savings 'SP1234567890)
+```
+
+### View Global Carbon Impact
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors get-global-carbon-saved)
+```
+
+### Check Carbon Milestones
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors get-carbon-milestone u1)
 ```
 
 ### View Action Details
