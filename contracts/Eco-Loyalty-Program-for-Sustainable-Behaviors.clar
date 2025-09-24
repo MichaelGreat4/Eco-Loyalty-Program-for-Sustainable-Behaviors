@@ -6,6 +6,8 @@
 (define-constant err-invalid-amount (err u104))
 (define-constant err-unauthorized (err u105))
 (define-constant err-invalid-proof (err u106))
+(define-constant err-invalid-referral (err u107))
+(define-constant referral-bonus u50)
 
 (define-fungible-token eco-tokens)
 
@@ -24,7 +26,8 @@
     actions-completed: uint,
     joined-at: uint,
     is-active: bool,
-    carbon-saved: uint
+    carbon-saved: uint,
+    first-action-done: bool
   }
 )
 
@@ -99,6 +102,24 @@
     milestone-type: (string-ascii 30),
     carbon-amount: uint,
     achieved-at: uint
+  }
+)
+
+(define-map user-codes
+  principal
+  (string-ascii 50)
+)
+
+(define-map referral-codes
+  (string-ascii 50)
+  principal
+)
+
+(define-map user-referrals
+  principal
+  {
+    referrer: principal,
+    referrals-count: uint
   }
 )
 
@@ -181,6 +202,10 @@
   )
 )
 
+(define-private (find-referrer-by-code (code (string-ascii 50)))
+  (map-get? referral-codes code)
+)
+
 (define-public (initialize-contract)
   (begin
     (asserts! (is-eq tx-sender contract-owner) err-owner-only)
@@ -207,7 +232,24 @@
   )
 )
 
-(define-public (register-user (username (string-ascii 50)))
+(define-public (generate-referral-code)
+  (let
+    (
+      (existing-code (map-get? user-codes tx-sender))
+    )
+    (asserts! (is-none existing-code) err-already-exists)
+    (let
+      (
+        (code (concat "REF" (int-to-ascii stacks-block-height)))
+      )
+      (map-set user-codes tx-sender code)
+      (map-set referral-codes code tx-sender)
+      (ok code)
+    )
+  )
+)
+
+(define-public (register-user (username (string-ascii 50)) (referral-code (optional (string-ascii 50))))
   (let
     (
       (existing-user (map-get? users tx-sender))
@@ -221,8 +263,18 @@
         actions-completed: u0,
         joined-at: stacks-block-height,
         is-active: true,
-        carbon-saved: u0
+        carbon-saved: u0,
+        first-action-done: false
       }
+    )
+    (if (is-some referral-code)
+      (let ((referrer (unwrap! (find-referrer-by-code (unwrap-panic referral-code)) err-invalid-referral)))
+        (map-set user-referrals tx-sender {referrer: referrer, referrals-count: u0})
+        (let ((referrer-data (default-to {referrer: referrer, referrals-count: u0} (map-get? user-referrals referrer))))
+          (map-set user-referrals referrer (merge referrer-data {referrals-count: (+ (get referrals-count referrer-data) u1)}))
+        )
+      )
+      true
     )
     (var-set total-users (+ (var-get total-users) u1))
     (ok true)
@@ -271,12 +323,22 @@
             total-tokens: new-total-tokens,
             actions-completed: (+ (get actions-completed user-data) u1),
             level: new-level,
-            carbon-saved: new-carbon-total
+            carbon-saved: new-carbon-total,
+            first-action-done: true
           }
         )
       )
       (var-set global-carbon-saved (+ (var-get global-carbon-saved) carbon-savings))
       (check-carbon-milestones tx-sender new-carbon-total)
+      (if (and (not (get first-action-done user-data)) (is-some (map-get? user-referrals tx-sender)))
+        (let ((referrer (get referrer (unwrap-panic (map-get? user-referrals tx-sender)))))
+          (try! (ft-mint? eco-tokens referral-bonus referrer))
+          (let ((referrer-user-data (unwrap-panic (map-get? users referrer))))
+            (map-set users referrer (merge referrer-user-data {total-tokens: (+ (get total-tokens referrer-user-data) referral-bonus)}))
+          )
+        )
+        true
+      )
     )
     
     (ok action-id)
@@ -338,7 +400,23 @@
   )
 )
 
-(define-public (create-community-challenge 
+(define-public (transfer-tokens (amount uint) (recipient principal))
+  (let
+    (
+      (sender-data (unwrap! (map-get? users tx-sender) err-not-found))
+      (recipient-data (unwrap! (map-get? users recipient) err-not-found))
+      (sender-balance (ft-get-balance eco-tokens tx-sender))
+    )
+    (asserts! (get is-active sender-data) err-unauthorized)
+    (asserts! (get is-active recipient-data) err-unauthorized)
+    (asserts! (>= sender-balance amount) err-insufficient-balance)
+    (asserts! (> amount u0) err-invalid-amount)
+    (try! (ft-transfer? eco-tokens amount tx-sender recipient))
+    (ok true)
+  )
+)
+
+(define-public (create-community-challenge
   (title (string-ascii 100)) 
   (description (string-ascii 300)) 
   (reward-pool uint) 

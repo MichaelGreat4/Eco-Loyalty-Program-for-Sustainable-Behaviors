@@ -36,6 +36,16 @@ A decentralized loyalty system that motivates sustainable behaviors by rewarding
 - Shared reward pools
 - Community leaderboards
 
+### 👥 User Referral System
+- Generate unique referral codes to invite friends
+- Earn 50 bonus tokens when referrals complete their first green action
+- Track referral counts and build community networks
+
+### 💸 Token Transfers
+- Enable peer-to-peer eco-token exchanges between registered users
+- Foster a dynamic community economy with trading and gifting capabilities
+- Secure transfers with balance and user validation checks
+
 ## 🚀 Getting Started
 
 ### Prerequisites
@@ -123,7 +133,28 @@ clarinet console
 (contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors join-challenge u1)
 ```
 
-## 🔍 Read-Only Functions
+### 👥 Generate Referral Code
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors generate-referral-code)
+```
+
+### 📝 Register with Referral Code
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors
+  register-user
+  "EcoWarrior2024"
+  (some "REF123456"))
+```
+### 💸 Transfer Tokens
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors
+  transfer-tokens
+  u50
+  'SP1234567890)
+```
+
+
+## � Read-Only Functions
 
 ### Check User Profile
 ```clarity
@@ -191,7 +222,7 @@ clarinet check
 ### 🔧 Core Functions
 - User registration and profile management
 - Green action submission and verification
-- Token minting and burning
+- Token minting, burning, and peer-to-peer transfers
 - Level progression system
 - Business partnership management
 - Community challenge creation and participation
