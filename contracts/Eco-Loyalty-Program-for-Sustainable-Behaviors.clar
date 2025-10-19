@@ -123,6 +123,15 @@
   }
 )
 
+(define-map staking-info
+  principal
+  {
+    staked-amount: uint,
+    staked-at: uint,
+    last-claimed: uint
+  }
+)
+
 (define-private (get-level-for-tokens (tokens uint))
   (if (<= tokens u100)
     u1
@@ -458,7 +467,7 @@
     (asserts! (get is-active challenge-data) err-unauthorized)
     (asserts! (<= stacks-block-height (get end-time challenge-data)) err-unauthorized)
     (asserts! (is-none (map-get? challenge-participants participant-key)) err-already-exists)
-    
+
     (map-set challenge-participants participant-key
       {
         actions-completed: u0,
@@ -466,14 +475,79 @@
         joined-at: stacks-block-height
       }
     )
-    
+
     (map-set community-challenges challenge-id
       (merge challenge-data
         {participants: (+ (get participants challenge-data) u1)}
       )
     )
-    
+
     (ok true)
+  )
+)
+
+(define-public (stake-tokens (amount uint))
+  (let
+    (
+      (user-data (unwrap! (map-get? users tx-sender) err-not-found))
+      (user-balance (ft-get-balance eco-tokens tx-sender))
+      (existing-stake (default-to {staked-amount: u0, staked-at: u0, last-claimed: u0} (map-get? staking-info tx-sender)))
+    )
+    (asserts! (get is-active user-data) err-unauthorized)
+    (asserts! (>= user-balance amount) err-insufficient-balance)
+    (asserts! (> amount u0) err-invalid-amount)
+    (try! (ft-transfer? eco-tokens amount tx-sender (as-contract tx-sender)))
+    (map-set staking-info tx-sender
+      {
+        staked-amount: (+ (get staked-amount existing-stake) amount),
+        staked-at: (if (is-eq (get staked-amount existing-stake) u0) stacks-block-height (get staked-at existing-stake)),
+        last-claimed: (get last-claimed existing-stake)
+      }
+    )
+    (ok true)
+  )
+)
+
+(define-public (unstake-tokens (amount uint))
+  (let
+    (
+      (user-data (unwrap! (map-get? users tx-sender) err-not-found))
+      (staking-data (unwrap! (map-get? staking-info tx-sender) err-not-found))
+      (staked-amount (get staked-amount staking-data))
+    )
+    (asserts! (get is-active user-data) err-unauthorized)
+    (asserts! (>= staked-amount amount) err-insufficient-balance)
+    (asserts! (> amount u0) err-invalid-amount)
+    (try! (as-contract (ft-transfer? eco-tokens amount tx-sender tx-sender)))
+    (map-set staking-info tx-sender
+      (merge staking-data {staked-amount: (- staked-amount amount)})
+    )
+    (ok true)
+  )
+)
+
+(define-public (claim-staking-rewards)
+  (let
+    (
+      (user-data (unwrap! (map-get? users tx-sender) err-not-found))
+      (staking-data (unwrap! (map-get? staking-info tx-sender) err-not-found))
+      (staked-amount (get staked-amount staking-data))
+      (staked-at (get staked-at staking-data))
+      (last-claimed (get last-claimed staking-data))
+      (current-time stacks-block-height)
+      (time-staked (- current-time staked-at))
+      (time-since-last-claim (- current-time last-claimed))
+      (reward-rate u1)
+      (rewards (/ (* staked-amount time-since-last-claim reward-rate) u10000))
+    )
+    (asserts! (get is-active user-data) err-unauthorized)
+    (asserts! (> staked-amount u0) err-insufficient-balance)
+    (asserts! (> time-since-last-claim u0) err-invalid-amount)
+    (try! (ft-mint? eco-tokens rewards tx-sender))
+    (map-set staking-info tx-sender
+      (merge staking-data {last-claimed: current-time})
+    )
+    (ok rewards)
   )
 )
 
@@ -538,4 +612,8 @@
 
 (define-read-only (get-top-carbon-savers (limit uint))
   (ok (var-get global-carbon-saved))
+)
+
+(define-read-only (get-staking-info (user principal))
+  (map-get? staking-info user)
 )

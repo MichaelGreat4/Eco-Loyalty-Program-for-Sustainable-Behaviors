@@ -46,6 +46,12 @@ A decentralized loyalty system that motivates sustainable behaviors by rewarding
 - Foster a dynamic community economy with trading and gifting capabilities
 - Secure transfers with balance and user validation checks
 
+### 🔒 Eco-Token Staking
+- Stake eco-tokens to earn passive rewards based on amount and duration
+- Claim staking rewards periodically to boost token holdings
+- Unstake tokens anytime while maintaining earned rewards
+- Promote long-term commitment to sustainable behaviors through economic incentives
+
 ## 🚀 Getting Started
 
 ### Prerequisites
@@ -153,6 +159,26 @@ clarinet console
   'SP1234567890)
 ```
 
+### 🔒 Stake Tokens
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors
+  stake-tokens
+  u100)
+```
+
+### 💰 Claim Staking Rewards
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors
+  claim-staking-rewards)
+```
+
+### 🔓 Unstake Tokens
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors
+  unstake-tokens
+  u50)
+```
+
 
 ## � Read-Only Functions
 
@@ -179,6 +205,11 @@ clarinet console
 ### Check Carbon Milestones
 ```clarity
 (contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors get-carbon-milestone u1)
+```
+
+### Check Staking Info
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors get-staking-info 'SP1234567890)
 ```
 
 ### View Action Details
@@ -218,6 +249,7 @@ clarinet check
 - **Business Partners**: Registered merchants for token redemption
 - **Community Challenges**: Time-limited group activities
 - **User Levels**: Gamification tiers with token thresholds
+- **Staking Info**: Tracks staked amounts, staking times, and last claim times
 
 ### 🔧 Core Functions
 - User registration and profile management
@@ -226,6 +258,7 @@ clarinet check
 - Level progression system
 - Business partnership management
 - Community challenge creation and participation
+- Eco-token staking and reward claiming
 
 ## 🤝 Contributing
 
