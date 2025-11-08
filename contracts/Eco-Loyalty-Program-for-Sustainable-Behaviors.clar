@@ -124,13 +124,36 @@
 )
 
 (define-map staking-info
-  principal
-  {
-    staked-amount: uint,
-    staked-at: uint,
-    last-claimed: uint
-  }
-)
+   principal
+   {
+     staked-amount: uint,
+     staked-at: uint,
+     last-claimed: uint
+   }
+ )
+
+(define-map action-proposals
+   uint
+   {
+     proposer: principal,
+     action-type: (string-ascii 30),
+     reward-amount: uint,
+     carbon-impact: uint,
+     description: (string-ascii 200),
+     votes-for: uint,
+     votes-against: uint,
+     is-active: bool,
+     created-at: uint
+   }
+ )
+
+(define-map proposal-votes
+   {proposal-id: uint, voter: principal}
+   bool
+ )
+
+(define-data-var next-proposal-id uint u1)
+(define-constant proposal-threshold u10)
 
 (define-private (get-level-for-tokens (tokens uint))
   (if (<= tokens u100)
@@ -615,5 +638,94 @@
 )
 
 (define-read-only (get-staking-info (user principal))
-  (map-get? staking-info user)
-)
+   (map-get? staking-info user)
+ )
+
+(define-public (propose-new-action
+   (action-type (string-ascii 30))
+   (reward-amount uint)
+   (carbon-saving uint)
+   (description (string-ascii 200))
+ )
+   (let
+     (
+       (user-data (unwrap! (map-get? users tx-sender) err-not-found))
+       (proposal-id (var-get next-proposal-id))
+     )
+     (asserts! (get is-active user-data) err-unauthorized)
+     (asserts! (> (len action-type) u0) err-invalid-amount)
+     (asserts! (> reward-amount u0) err-invalid-amount)
+     (asserts! (> carbon-saving u0) err-invalid-amount)
+     (map-set action-proposals proposal-id
+       {
+         proposer: tx-sender,
+         action-type: action-type,
+         reward-amount: reward-amount,
+         carbon-impact: carbon-saving,
+         description: description,
+         votes-for: u0,
+         votes-against: u0,
+         is-active: true,
+         created-at: stacks-block-height
+       }
+     )
+     (var-set next-proposal-id (+ proposal-id u1))
+     (ok proposal-id)
+   )
+ )
+
+(define-public (vote-on-proposal (proposal-id uint) (vote bool))
+   (let
+     (
+       (user-data (unwrap! (map-get? users tx-sender) err-not-found))
+       (proposal-data (unwrap! (map-get? action-proposals proposal-id) err-not-found))
+       (vote-key {proposal-id: proposal-id, voter: tx-sender})
+     )
+     (asserts! (get is-active user-data) err-unauthorized)
+     (asserts! (get is-active proposal-data) err-unauthorized)
+     (asserts! (is-none (map-get? proposal-votes vote-key)) err-already-exists)
+     (map-set proposal-votes vote-key vote)
+     (if vote
+       (map-set action-proposals proposal-id
+         (merge proposal-data {votes-for: (+ (get votes-for proposal-data) u1)})
+       )
+       (map-set action-proposals proposal-id
+         (merge proposal-data {votes-against: (+ (get votes-against proposal-data) u1)})
+       )
+     )
+     (ok true)
+   )
+ )
+
+(define-public (finalize-proposal (proposal-id uint))
+   (let
+     (
+       (proposal-data (unwrap! (map-get? action-proposals proposal-id) err-not-found))
+       (votes-for (get votes-for proposal-data))
+       (votes-against (get votes-against proposal-data))
+     )
+     (asserts! (is-eq tx-sender contract-owner) err-owner-only)
+     (asserts! (get is-active proposal-data) err-unauthorized)
+     (asserts! (>= (+ votes-for votes-against) proposal-threshold) err-invalid-amount)
+     (if (> votes-for votes-against)
+       (begin
+         (map-set action-rewards (get action-type proposal-data) (get reward-amount proposal-data))
+         (map-set carbon-impact (get action-type proposal-data) (get carbon-impact proposal-data))
+         (map-set action-proposals proposal-id (merge proposal-data {is-active: false}))
+         (ok true)
+       )
+       (begin
+         (map-set action-proposals proposal-id (merge proposal-data {is-active: false}))
+         (ok false)
+       )
+     )
+   )
+ )
+
+(define-read-only (get-proposal-details (proposal-id uint))
+   (map-get? action-proposals proposal-id)
+ )
+
+(define-read-only (get-user-vote (proposal-id uint) (user principal))
+   (map-get? proposal-votes {proposal-id: proposal-id, voter: user})
+ )

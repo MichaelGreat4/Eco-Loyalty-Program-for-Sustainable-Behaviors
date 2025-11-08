@@ -52,6 +52,12 @@ A decentralized loyalty system that motivates sustainable behaviors by rewarding
 - Unstake tokens anytime while maintaining earned rewards
 - Promote long-term commitment to sustainable behaviors through economic incentives
 
+### 🗳️ Community Governance for Action Proposals
+- Enable users to propose new green actions with custom rewards and carbon impacts
+- Community voting system to approve or reject proposals democratically
+- Owner finalizes proposals based on voting results with minimum threshold
+- Foster innovation and community-driven expansion of sustainable activities
+
 ## 🚀 Getting Started
 
 ### Prerequisites
@@ -179,6 +185,31 @@ clarinet console
   u50)
 ```
 
+### 🗳️ Propose New Action
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors
+  propose-new-action
+  "electric-vehicle"
+  u30
+  u15
+  "Using electric vehicles for transportation")
+```
+
+### 🗳️ Vote on Proposal
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors
+  vote-on-proposal
+  u1
+  true)
+```
+
+### 🗳️ Finalize Proposal (Owner only)
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors
+  finalize-proposal
+  u1)
+```
+
 
 ## � Read-Only Functions
 
@@ -222,6 +253,16 @@ clarinet console
 (contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors get-total-users)
 ```
 
+### View Proposal Details
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors get-proposal-details u1)
+```
+
+### Check User Vote on Proposal
+```clarity
+(contract-call? .Eco-Loyalty-Program-for-Sustainable-Behaviors get-user-vote u1 'SP1234567890)
+```
+
 ## 🛡️ Security Features
 
 - ✅ Owner-only functions for contract initialization
@@ -250,6 +291,8 @@ clarinet check
 - **Community Challenges**: Time-limited group activities
 - **User Levels**: Gamification tiers with token thresholds
 - **Staking Info**: Tracks staked amounts, staking times, and last claim times
+- **Action Proposals**: Community-submitted proposals for new green actions
+- **Proposal Votes**: Records user votes on proposals to ensure one-vote-per-user
 
 ### 🔧 Core Functions
 - User registration and profile management
@@ -259,6 +302,8 @@ clarinet check
 - Business partnership management
 - Community challenge creation and participation
 - Eco-token staking and reward claiming
+- Action proposal submission and community voting
+- Proposal finalization and integration into reward system
 
 ## 🤝 Contributing
 
