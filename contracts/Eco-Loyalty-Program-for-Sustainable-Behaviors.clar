@@ -154,6 +154,8 @@
 
 (define-data-var next-proposal-id uint u1)
 (define-constant proposal-threshold u10)
+(define-data-var donation-pool uint u0)
+(define-map user-donations principal uint)
 
 (define-private (get-level-for-tokens (tokens uint))
   (if (<= tokens u100)
@@ -721,6 +723,28 @@
      )
    )
  )
+(define-public (donate-tokens (amount uint))
+ (let
+   (
+     (user-balance (ft-get-balance eco-tokens tx-sender))
+   )
+   (asserts! (>= user-balance amount) err-insufficient-balance)
+   (asserts! (> amount u0) err-invalid-amount)
+   (try! (ft-transfer? eco-tokens amount tx-sender (as-contract tx-sender)))
+   (var-set donation-pool (+ (var-get donation-pool) amount))
+   (map-set user-donations tx-sender (+ (default-to u0 (map-get? user-donations tx-sender)) amount))
+   (ok true)
+ )
+)
+(define-public (withdraw-donation (amount uint) (recipient principal))
+ (begin
+   (asserts! (is-eq tx-sender contract-owner) err-owner-only)
+   (asserts! (>= (var-get donation-pool) amount) err-insufficient-balance)
+   (try! (as-contract (ft-transfer? eco-tokens amount tx-sender recipient)))
+   (var-set donation-pool (- (var-get donation-pool) amount))
+   (ok true)
+ )
+)
 
 (define-read-only (get-proposal-details (proposal-id uint))
    (map-get? action-proposals proposal-id)

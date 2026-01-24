@@ -304,6 +304,8 @@ clarinet check
 - Eco-token staking and reward claiming
 - Action proposal submission and community voting
 - Proposal finalization and integration into reward system
+- Eco-token donation to community pool
+- Owner-controlled withdrawal for verified environmental projects
 
 ## 🤝 Contributing
 
